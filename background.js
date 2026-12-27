@@ -18,21 +18,21 @@ chrome.runtime.onInstalled.addListener(async () => {
   await setUnlock(unlock !== false);
 });
 
-const S = {};
+const S = {}, pending = {};
 const HAS_DEBUGGER = !!chrome.debugger;
 const send = (tabId, method, params) => chrome.debugger.sendCommand({ tabId }, method, params || {});
 async function attach(tabId) {
   if (!HAS_DEBUGGER) throw new Error("Firefox nie udostępnia API chrome.debugger. Emulacja CDP, zrzuty ekranu i pomiar pokrycia CSS/JS są dostępne w Chrome/Brave/Edge.");
   if (S[tabId]) return S[tabId];
   pending[tabId] = pending[tabId] || chrome.debugger.attach({ tabId }, "1.3")
-    .then(() => { S[tabId] = { emu: false, busy: 0 }; })
+    .then(() => { S[tabId] = { emu: false, cov: false, focus: false, busy: 0, sheets: {}, scripts: {} }; })
     .finally(() => { delete pending[tabId]; });
   await pending[tabId];
   return S[tabId];
 }
 async function release(tabId) {
   const s = S[tabId];
-  if (s && !s.emu && s.busy <= 0) { delete S[tabId]; try { await chrome.debugger.detach({ tabId }); } catch { } }
+  if (s && !s.emu && !s.cov && !s.focus && s.busy <= 0) { delete S[tabId]; try { await chrome.debugger.detach({ tabId }); } catch { } }
 }
 async function hold(tabId, fn) {
   const s = await attach(tabId);
@@ -72,16 +72,84 @@ const emulate = ({ tabId, device, net, cpu }) => hold(tabId, async s => {
 async function focusEmu({ tabId, on }) {
   if (on) {
     const s = await attach(tabId);
+    if (s.focus) return { ok: true };
     s.busy++;
-    try { await send(tabId, "Emulation.setFocusEmulationEnabled", { enabled: true }); }
+    try { await send(tabId, "Emulation.setFocusEmulationEnabled", { enabled: true }); s.focus = true; }
     catch (e) { s.busy--; await release(tabId); throw e; }
-  } else if (S[tabId]) {
+  } else if (S[tabId] && S[tabId].focus) {
     const s = S[tabId];
     try { await send(tabId, "Emulation.setFocusEmulationEnabled", { enabled: false }); }
-    finally { s.busy--; await release(tabId); }
+    finally { s.focus = false; s.busy--; await release(tabId); }
   }
   return { ok: true };
 }
+
+const coverageStart = ({ tabId, reload }) => hold(tabId, async s => {
+  if (s.cov) throw new Error("Pomiar jest już uruchomiony");
+  s.sheets = {}; s.scripts = {};
+  try {
+    await send(tabId, "DOM.enable");
+    await send(tabId, "CSS.enable");
+    await send(tabId, "Debugger.enable");
+    await send(tabId, "Debugger.setSkipAllPauses", { skip: true });
+    await send(tabId, "Profiler.enable");
+    await send(tabId, "Profiler.startPreciseCoverage", { callCount: false, detailed: true });
+    await send(tabId, "CSS.startRuleUsageTracking");
+    s.cov = true;
+    if (reload) await send(tabId, "Page.reload", { ignoreCache: true });
+    return { ok: true };
+  } catch (e) {
+    for (const method of ["Profiler.stopPreciseCoverage", "Profiler.disable", "Debugger.disable", "CSS.disable"]) {
+      try { await send(tabId, method); } catch { }
+    }
+    s.cov = false;
+    throw e;
+  }
+});
+
+const coverageStop = ({ tabId }) => hold(tabId, async s => {
+  if (!s.cov) throw new Error("Pomiar nie jest uruchomiony");
+  try {
+    const css = await send(tabId, "CSS.stopRuleUsageTracking");
+    const js = await send(tabId, "Profiler.takePreciseCoverage");
+    await send(tabId, "Profiler.stopPreciseCoverage");
+    const files = {};
+    const addFile = (url, type, total, used) => {
+      const key = type + "|" + url;
+      const file = files[key] = files[key] || { url, type, total: 0, used: 0 };
+      file.total += total; file.used += used;
+    };
+    for (const sc of js.result || []) {
+      const meta = s.scripts[sc.scriptId]; if (!meta || !meta.length) continue;
+      if (/^(chrome-extension|extensions::|devtools):/.test(meta.url)) continue;
+      const len = meta.length, used = new Uint8Array(len);
+      for (const fn of sc.functions) for (const range of fn.ranges) used.fill(range.count > 0 ? 1 : 0, range.startOffset, Math.min(range.endOffset, len));
+      let totalUsed = 0; for (let i = 0; i < len; i++) totalUsed += used[i];
+      addFile(meta.url, "JS", len, totalUsed);
+    }
+    const usedBy = {}, unusedRules = {};
+    for (const rule of css.ruleUsage || []) {
+      if (rule.used) usedBy[rule.styleSheetId] = (usedBy[rule.styleSheetId] || 0) + (rule.endOffset - rule.startOffset);
+      else (unusedRules[rule.styleSheetId] = unusedRules[rule.styleSheetId] || []).push(rule);
+    }
+    const samples = {};
+    for (const [id, meta] of Object.entries(s.sheets)) {
+      if (!meta.length) continue;
+      addFile(meta.url, "CSS", meta.length, Math.min(meta.length, usedBy[id] || 0));
+      if (unusedRules[id] && Object.keys(samples).length < 15) {
+        try {
+          const { text } = await send(tabId, "CSS.getStyleSheetText", { styleSheetId: id });
+          samples[meta.url] = (samples[meta.url] || []).concat(unusedRules[id].slice(0, 40).map(rule => text.slice(rule.startOffset, rule.endOffset).split("{")[0].trim().slice(0, 120)).filter(Boolean));
+        } catch { }
+      }
+    }
+    return { files: Object.values(files), samples };
+  } finally {
+    for (const method of ["Profiler.disable", "Debugger.disable", "CSS.disable"]) { try { await send(tabId, method); } catch { } }
+    s.cov = false;
+  }
+});
+
 const screenshot = ({ tabId, full }) => hold(tabId, async () => {
   const r = await send(tabId, "Page.captureScreenshot", { format: "png", captureBeyondViewport: !!full, fromSurface: true });
   return { data: r.data };
@@ -108,6 +176,7 @@ const handlers = {
   "unlock-get": () => chrome.storage.local.get("unlock").then(s => ({ on: s.unlock !== false })),
   "unlock-set": m => setUnlock(!!m.on).then(on => ({ on })),
   "emulate": m => emulate(m),
+  "focus-emu": m => focusEmu(m),
   "emu-state": m => Promise.resolve({ active: !!(S[m.tabId] && S[m.tabId].emu), cov: !!(S[m.tabId] && S[m.tabId].cov), supported: HAS_DEBUGGER }),
   "coverage-start": m => coverageStart(m),
   "coverage-stop": m => coverageStop(m),
@@ -133,6 +202,11 @@ chrome.runtime.onConnect.addListener(port => {
   port.onMessage.addListener(() => { });
   port.onDisconnect.addListener(async () => {
     try { await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, world: "MAIN", func: cleanupPage }); } catch { }
-    if (S[tabId]) { S[tabId].emu = S[tabId].cov = false; if (HAS_DEBUGGER) await maybeDetach(tabId); }
+    const s = S[tabId];
+    if (s) {
+      s.emu = s.cov = false;
+      if (s.focus) { s.focus = false; s.busy--; }
+      if (HAS_DEBUGGER) await release(tabId);
+    }
   });
 });

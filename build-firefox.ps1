@@ -2,6 +2,14 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $out = Join-Path $root "dist/firefox"
 
+if (Test-Path -LiteralPath $out) {
+  $distPath = [System.IO.Path]::GetFullPath((Join-Path $root "dist")).TrimEnd("\")
+  $outPath = [System.IO.Path]::GetFullPath($out)
+  if (-not $outPath.StartsWith($distPath + "\", [System.StringComparison]::OrdinalIgnoreCase)) {
+    throw "Refusing to clean build output outside dist/: $outPath"
+  }
+  Remove-Item -LiteralPath $outPath -Recurse -Force
+}
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 
 Get-ChildItem -LiteralPath $root -File | Where-Object {
