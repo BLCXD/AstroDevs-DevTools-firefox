@@ -36,7 +36,8 @@ const desc = (el) => {
   if (el.getAttribute("id")) s += " #" + el.getAttribute("id");
   if (el.classList && el.classList.length) s += " ." + [...el.classList].slice(0, 3).join(".");
   s += ">";
-  const t = (el.innerText || el.value || el.getAttribute("aria-label") || el.getAttribute("alt") || el.getAttribute("src") || "").toString().trim().replace(/\s+/g, " ");
+  const isInputButton = el instanceof HTMLInputElement && /^(button|submit|reset)$/i.test(el.type);
+  const t = (el.innerText || (isInputButton ? el.value : "") || el.getAttribute("aria-label") || el.getAttribute("alt") || el.getAttribute("placeholder") || el.getAttribute("src") || "").toString().trim().replace(/\s+/g, " ");
   if (t) s += " " + t.slice(0, 70);
   return s;
 };
