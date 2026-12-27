@@ -14,6 +14,22 @@ Copy-Item -Path (Join-Path $root "icons/*") -Destination $iconsOut -Recurse -For
 Copy-Item -LiteralPath (Join-Path $root "LICENSE") -Destination $out
 $zip = Join-Path $root "dist/AstroDevs-DevTools-Firefox-1.2.0.zip"
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
-Compress-Archive -Path (Join-Path $out "*") -DestinationPath $zip
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+Add-Type -AssemblyName System.IO.Compression
+$archive = [System.IO.Compression.ZipFile]::Open($zip, [System.IO.Compression.ZipArchiveMode]::Create)
+$outPrefix = [System.IO.Path]::GetFullPath($out).TrimEnd("\") + "\"
+try {
+  Get-ChildItem -LiteralPath $out -Recurse -File | ForEach-Object {
+    $relative = $_.FullName.Substring($outPrefix.Length).Replace("\", "/")
+    [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+      $archive,
+      $_.FullName,
+      $relative,
+      [System.IO.Compression.CompressionLevel]::Optimal
+    ) | Out-Null
+  }
+} finally {
+  $archive.Dispose()
+}
 Write-Host "Firefox build ready: $out"
 Write-Host "AMO upload ZIP ready: $zip"

@@ -2,6 +2,10 @@
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
+const assetUrl = path => chrome.runtime.getURL(path);
+
+// Resolve packaged images against the extension origin in DevTools panels.
+document.querySelectorAll("img[src]").forEach(img => { img.src = assetUrl(img.getAttribute("src")); });
 
 const HELPERS = String.raw`
 const sel = (el) => {
@@ -150,7 +154,7 @@ function renderScores() {
   for (const k of Object.keys(NAMES)) {
     const v = scores[k];
     const d = document.createElement("div"); d.className = "score";
-    d.innerHTML = "<img class=\"em\" src=\"icons/emotes/" + { perf: "bolt", resp: "phone", a11y: "eye", sec: "shield", seo: "search" }[k] + ".png\" alt=\"\"><b></b><span></span>";
+    d.innerHTML = "<img class=\"em\" src=\"" + assetUrl("icons/emotes/" + { perf: "bolt", resp: "phone", a11y: "eye", sec: "shield", seo: "search" }[k] + ".png") + "\" alt=\"\"><b></b><span></span>";
     d.querySelector("b").textContent = v == null ? "–" : v;
     if (v != null) d.querySelector("b").style.color = color(v);
     d.querySelector("span").textContent = NAMES[k];
@@ -839,12 +843,17 @@ function pageSeo() {
   return [["Meta", meta], ["Social i ikony", social], ["Treść i dane", tech]];
 }
 
+let navCount = 0;
 async function getMainHeaders() {
+  const nav = navCount;
   const url = await evalRaw("location.href");
+  const current = url.split("#", 1)[0];
   const fromHar = chrome.devtools.network && chrome.devtools.network.getHAR ? await new Promise(res => chrome.devtools.network.getHAR(har => {
-    const e = (har.entries || []).find(x => x.request.url === url && x.response && x.response.status && x.response.headers.length);
+    const entries = (har.entries || []).filter(x => x.request.url.split("#", 1)[0] === current && x.response && x.response.status && x.response.headers && x.response.headers.length);
+    const e = entries[entries.length - 1];
     res(e ? Object.fromEntries(e.response.headers.map(h => [h.name.toLowerCase(), h.value])) : null);
   })) : null;
+  if (nav !== navCount) return getMainHeaders();
   return fromHar || await runAsync(fetchHeaders);
 }
 async function getCookieChecks() {
@@ -1075,6 +1084,7 @@ $("#netClear").onclick = () => { netRows.length = 0; renderNet(); };
 if (chrome.devtools.network && chrome.devtools.network.getHAR) chrome.devtools.network.getHAR(har => (har.entries || []).forEach(addNet));
 if (chrome.devtools.network && chrome.devtools.network.onRequestFinished) chrome.devtools.network.onRequestFinished.addListener(addNet);
 if (chrome.devtools.network && chrome.devtools.network.onNavigated) chrome.devtools.network.onNavigated.addListener(() => {
+  navCount++;
   netRows.length = 0;
   for (const k in scores) delete scores[k];
   for (const k in lastResults) delete lastResults[k];
@@ -1135,7 +1145,7 @@ function reportData(opts) {
 let logoData = "";
 async function getLogo() {
   if (logoData) return logoData;
-  const b = await (await fetch("icons/mark.png")).blob();
+  const b = await (await fetch(assetUrl("icons/mark.png"))).blob();
   logoData = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
   return logoData;
 }

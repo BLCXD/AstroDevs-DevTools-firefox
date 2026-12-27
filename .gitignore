@@ -4,5 +4,6 @@
 *.crx
 *.pem
 node_modules/
+dist/
 .DS_Store
 Thumbs.db
