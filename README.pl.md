@@ -6,6 +6,10 @@
   <a href="README.md"><img src="docs/emotes/flag_gb.png" height="16" alt=""> English</a> &nbsp;·&nbsp; <img src="docs/emotes/flag_pl.png" height="16" alt=""> <b>Polski</b>
 </p>
 
+> **Fork na Firefoksa**
+>
+> To wersja [AstroDevs DevTools](https://github.com/AstroDevsEU/AstroDevs-DevTools) dostosowana do Firefoksa. Informacje o instalacji i działaniu znajdziesz w sekcji [Firefox](#firefox).
+
 <p align="center">
   <b>Własna zakładka w F12 do audytu stron: wydajność, dostępność, bezpieczeństwo, SEO i raporty dla klienta.</b><br>
   Rozszerzenie do Firefox, Brave, Chrome i Edge · Manifest V3 · bez serwera, bez zbierania danych
@@ -62,15 +66,19 @@ Aktualizacja: `git pull`, potem ↻ przy rozszerzeniu i ponowne otwarcie F12.
 
 ### Firefox
 
-Firefox może zapisać widoczny obszar aktywnej badanej karty. Niektóre pomiary wydajności zależą od obsługi API przez przeglądarkę. Niedostępne pomiary są oznaczane jako informacyjne i nie wpływają na wynik.
+Do zbudowania wersji Firefox użyj kopii tego forka. Manifest wymaga Firefoksa 142 lub nowszego.
+
+Wersja Firefox może zapisać widoczny obszar aktywnej badanej karty. Niektóre pomiary wydajności zależą od obsługi API przez przeglądarkę. Raport podaje wersję punktacji **Porównawcza v3**. Punktacja porównawcza pomija LCP, CLS, INP, długie zadania, rozmiar i liczbę zasobów, rozmiar PNG/JPG oraz testy wymagające fokusu. Czasy ładowania i wymiary strony nadal mogą się różnić między przeglądarkami.
+
+Rozszerzenie nie włącza wbudowanego trybu responsywnego Firefoksa. Aby go użyć, kliknij przycisk trybu responsywnego na pasku narzędzi deweloperskich Firefoksa.
 
 Jeśli lista żądań jest pusta, otwórz przynajmniej raz wbudowaną zakładkę Sieć i przeładuj badaną stronę.
 
 1. W PowerShell uruchom `.\build-firefox.ps1` w folderze projektu.
 2. Otwórz `about:debugging#/runtime/this-firefox` i kliknij **Load Temporary Add-on…**.
-3. Wskaż `dist/firefox/manifest.json`, a potem otwórz DevTools klawiszem F12.
+3. Wskaż `dist/firefox/manifest.json`, a potem otwórz DevTools klawiszem F12 i wybierz **AstroDevs DevTools**.
 
-Dodatek załadowany w ten sposób jest tymczasowy i trzeba go dodać ponownie po ponownym uruchomieniu Firefoksa.
+Po zmianie plików źródłowych zbuduj paczkę ponownie i przeładuj tymczasowy dodatek w `about:debugging`. Dodatek trzeba też dodać ponownie po uruchomieniu Firefoksa.
 
 Testy lokalne uruchomisz poleceniem `node --test tests/panel.test.cjs`.
 

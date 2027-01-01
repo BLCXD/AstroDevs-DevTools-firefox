@@ -6,6 +6,10 @@
   <img src="docs/emotes/flag_gb.png" height="16" alt=""> <b>English</b> &nbsp;·&nbsp; <a href="README.pl.md"><img src="docs/emotes/flag_pl.png" height="16" alt=""> Polski</a>
 </p>
 
+> **Firefox fork**
+>
+> This repository contains the Firefox port of [AstroDevs DevTools](https://github.com/AstroDevsEU/AstroDevs-DevTools). Firefox-specific installation and compatibility notes are in the [Firefox section](#firefox).
+
 <p align="center">
   <b>Your own F12 tab for website audits: performance, accessibility, security, SEO and client-ready reports.</b><br>
   Extension for Firefox, Brave, Chrome and Edge · Manifest V3 · no server, no data collection
@@ -62,15 +66,19 @@ To update: `git pull`, click ↻ on the extension card and reopen F12.
 
 ### Firefox
 
-Firefox can capture the visible area of the active inspected tab. Some performance measurements depend on browser API support. Unavailable measurements are informational and do not affect the score.
+Use a checkout of this fork to build the Firefox version. The Firefox manifest requires Firefox 142 or newer.
+
+The Firefox version can capture the visible area of the active inspected tab. Some performance measurements depend on browser API support. The report identifies the comparison scoring version as **Porównawcza v3**. The comparison score excludes LCP, CLS, INP, long tasks, resource sizes and counts, PNG/JPG sizes, and focus-dependent checks. Actual loading times and viewport dimensions can still differ between browsers.
+
+The extension cannot switch on Firefox's built-in Responsive Design Mode. To use it, select the Responsive Design Mode button in the Firefox Developer Tools toolbar.
 
 If the request list is empty, open the built-in Network tab at least once and reload the inspected page.
 
 1. Run `./build-firefox.ps1` in PowerShell from the project folder.
 2. Open `about:debugging#/runtime/this-firefox` and click **Load Temporary Add-on…**.
-3. Select `dist/firefox/manifest.json`, then open DevTools with F12.
+3. Select `dist/firefox/manifest.json`, then open DevTools with F12 and select **AstroDevs DevTools**.
 
-This temporary add-on must be loaded again after restarting Firefox.
+After changing source files, run the build again and reload the temporary add-on in `about:debugging`. The add-on must also be loaded again after restarting Firefox.
 
 Run the local tests with `node --test tests/panel.test.cjs`.
 
