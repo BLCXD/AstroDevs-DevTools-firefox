@@ -79,7 +79,7 @@ git clone https://github.com/AstroDevsEU/AstroDevs-DevTools.git
 ```
 2. Run `./build-firefox.ps1` in PowerShell from the project folder.
 3. Open `about:debugging#/runtime/this-firefox` and click **Load Temporary Add-on…**.
-4. Select `dist/firefox/manifest.json` or `dist/firefox/AstroDevs-DevTools-Firefox-[version].zip`, then open DevTools with F12 and select **AstroDevs DevTools**.
+4. Select `dist/firefox/manifest.json` or `dist/AstroDevs-DevTools-Firefox-[version].zip`, then open DevTools with F12 and select **AstroDevs DevTools**.
 
 After changing source files, run the build again and reload the temporary add-on in `about:debugging`. The add-on must also be loaded again after restarting Firefox.
 
