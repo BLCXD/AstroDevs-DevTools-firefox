@@ -33,7 +33,7 @@
 | <img src="docs/emotes/shield.png" height="24" alt=""> | **Bezpieczeństwo** | Nagłówki (CSP, HSTS…), cookies, biblioteki z CVE, sekrety i DOM XSS w JS, CSRF, open redirect, opcjonalny test wrażliwych plików |
 | <img src="docs/emotes/search.png" height="24" alt=""> | **SEO** | Tytuł, description, H1, canonical, Open Graph, JSON-LD, puste linki |
 | <img src="docs/emotes/wifi.png" height="24" alt=""> | **Sieć** | Lista żądań na żywo z filtrem i błędami |
-| <img src="docs/emotes/laptop.png" height="24" alt=""> | **Urządzenia** | Emulacja telefonów i tabletów, wolnego łącza (3G / 4G / offline) i słabszego CPU, zrzuty całej strony |
+| <img src="docs/emotes/camera.png" height="24" alt=""> | **Zrzut ekranu** | Zapis widocznego obszaru aktywnej badanej karty |
 | <img src="docs/emotes/link.png" height="24" alt=""> | **Linki** | Martwe linki, przekierowania, timeouty, `http://` na https |
 | <img src="docs/emotes/palette.png" height="24" alt=""> | **Kolory i fonty** | Paleta strony, zmienne CSS, kontrast par tekst/tło, typografia, pipeta |
 | <img src="docs/emotes/send.png" height="24" alt=""> | **Udostępnianie** | Podgląd linku w Google, Facebooku, X, LinkedInie i Discordzie |
@@ -62,13 +62,17 @@ Aktualizacja: `git pull`, potem ↻ przy rozszerzeniu i ponowne otwarcie F12.
 
 ### Firefox
 
-Firefox nie implementuje Chrome `debugger` API. Skanowanie stron, audyty, linki, raporty i odblokowanie DevTools działają; emulacja urządzeń/sieci/CPU, zrzuty ekranu oraz pomiar pokrycia CSS/JS wymagają Chrome, Brave lub Edge.
+Firefox może zapisać widoczny obszar aktywnej badanej karty. Niektóre pomiary wydajności zależą od obsługi API przez przeglądarkę. Niedostępne pomiary są oznaczane jako informacyjne i nie wpływają na wynik.
+
+Jeśli lista żądań jest pusta, otwórz przynajmniej raz wbudowaną zakładkę Sieć i przeładuj badaną stronę.
 
 1. W PowerShell uruchom `.\build-firefox.ps1` w folderze projektu.
 2. Otwórz `about:debugging#/runtime/this-firefox` i kliknij **Load Temporary Add-on…**.
 3. Wskaż `dist/firefox/manifest.json`, a potem otwórz DevTools klawiszem F12.
 
 Dodatek załadowany w ten sposób jest tymczasowy i trzeba go dodać ponownie po ponownym uruchomieniu Firefoksa.
+
+Testy lokalne uruchomisz poleceniem `node --test tests/panel.test.cjs`.
 
 #### Publikacja na addons.mozilla.org
 
@@ -78,7 +82,7 @@ W folderze projektu uruchom PowerShell i zbuduj paczkę:
 .\build-firefox.ps1
 ```
 
-Skrypt utworzy plik `dist/AstroDevs-DevTools-Firefox-1.2.0.zip`. Zaloguj się do [AMO Developer Hub](https://addons.mozilla.org/developers/), wybierz **Submit a New Add-on** → **On this site** i prześlij ZIP. Uzupełnij dane dodatku i wyślij zgłoszenie do przeglądu. Funkcje emulacji oparte na Chrome `debugger` API nie działają w Firefoxie — opisz to w polu **Notes for Reviewers**. Pakiet sprawdzono przez `web-ext lint`; pozostały ostrzeżenia o nieobsługiwanym API `debugger` i dynamicznym przypisaniu do `innerHTML`.
+Skrypt utworzy plik `dist/AstroDevs-DevTools-Firefox-1.2.0.zip`. Zaloguj się do [AMO Developer Hub](https://addons.mozilla.org/developers/), wybierz **Submit a New Add-on** → **On this site** i prześlij ZIP. Uzupełnij dane dodatku i wyślij zgłoszenie do przeglądu.
 
 ## <img src="docs/emotes/camera.png" height="28" align="top" alt=""> Zrzuty ekranu
 
@@ -93,7 +97,7 @@ Skrypt utworzy plik `dist/AstroDevs-DevTools-Firefox-1.2.0.zip`. Zaloguj się do
   </tr>
   <tr>
     <td><img src="docs/screenshots/06-social.png" alt="Udostępnianie"><br><sub><b>Udostępnianie</b>: podgląd w serwisach</sub></td>
-    <td><img src="docs/screenshots/07-device.png" alt="Urządzenia"><br><sub><b>Urządzenia</b>: telefony, sieć i CPU</sub></td>
+    <td><sub>Zrzut ekranu: zapis widocznego obszaru aktywnej karty</sub></td>
   </tr>
 </table>
 
@@ -111,7 +115,6 @@ Rozszerzenie prosi o szerokie uprawnienia, więc wyjaśniamy, po co jest każde 
 |---|---|
 | `<all_urls>` | analiza dowolnej strony, sprawdzanie linków bez blokady CORS |
 | `cookies` | test flag Secure / HttpOnly / SameSite, także dla cookies niewidocznych z JS |
-| `debugger` | emulacja urządzeń, sieci i CPU, zrzuty ekranu oraz fokus strony podczas testu fokusu (Brave pokazuje wtedy żółty pasek) |
 | `scripting` | odblokowanie DevTools na stronach, które je blokują, i sprzątanie nakładek po zamknięciu F12 |
 | `storage` | zapamiętanie ustawień |
 
@@ -134,11 +137,11 @@ manifest.json     konfiguracja rozszerzenia (MV3)
 devtools.*        rejestracja zakładki w F12
 panel.html/css    interfejs panelu
 panel.js          skany, raporty, fokus, FPS, sieć
-devices.js        emulacja urządzeń, sieci i CPU
+screenshots.js     zrzut widocznego obszaru
 links.js          sprawdzanie linków
 design.js         kolory, fonty, pipeta
 social.js         podgląd udostępniania
-background.js     service worker: cookies, debugger (CDP), linki, sprzątanie
+background.js     skrypt w tle: linki, sprzątanie i obsługa wiadomości
 unlock.js         odblokowanie DevTools
 icons/            logo AstroDevs
 docs/             baner, emotki i zrzuty ekranu

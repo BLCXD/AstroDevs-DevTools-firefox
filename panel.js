@@ -246,9 +246,18 @@ function pageOverview() {
 }
 
 function installObservers() {
-  if (window.__adtObs) return true;
-  const o = { lcp: 0, lcpEl: null, cls: 0, clsEls: [], inp: 0, inpName: "", fcp: 0, long: [] };
-  const obs = (type, cb, extra) => { try { new PerformanceObserver(l => l.getEntries().forEach(cb)).observe(Object.assign({ type, buffered: true }, extra || {})); } catch (e) { } };
+  if (window.__adtObs?.version === 2) return true;
+  const o = { version: 2, lcp: 0, lcpEl: null, cls: 0, clsEls: [], interactions: new Map(), fcp: 0, long: [], supported: {} };
+  const obs = (type, cb, extra) => {
+    o.supported[type] = false;
+    try {
+      if (typeof PerformanceObserver === "undefined") return;
+      const types = PerformanceObserver.supportedEntryTypes;
+      if (types && !types.includes(type)) return;
+      new PerformanceObserver(l => l.getEntries().forEach(cb)).observe(Object.assign({ type, buffered: true }, extra || {}));
+      o.supported[type] = true;
+    } catch { }
+  };
   obs("largest-contentful-paint", e => { o.lcp = e.startTime; o.lcpEl = e.element || o.lcpEl; });
   let sess = 0, sessStart = 0, sessLast = 0;
   obs("layout-shift", e => {
@@ -257,7 +266,15 @@ function installObservers() {
     sess += e.value; sessLast = e.startTime; o.cls = Math.max(o.cls, sess);
     (e.sources || []).forEach(s => s.node && s.node.nodeType === 1 && o.clsEls.push(s.node));
   });
-  obs("event", e => { if (e.interactionId && e.duration > o.inp) { o.inp = e.duration; o.inpName = e.name; } }, { durationThreshold: 16 });
+  obs("event", e => {
+    if (!e.interactionId) return;
+    const previous = o.interactions.get(e.interactionId);
+    if (!previous || e.duration > previous.duration) o.interactions.set(e.interactionId, { duration: e.duration, name: e.name });
+    if (o.interactions.size > 1200) {
+      const longest = [...o.interactions.entries()].sort((a, b) => b[1].duration - a[1].duration).slice(0, 1000);
+      o.interactions = new Map(longest);
+    }
+  }, { durationThreshold: 16 });
   obs("paint", e => { if (e.name === "first-contentful-paint") o.fcp = e.startTime; });
   obs("longtask", e => o.long.push([e.startTime, e.duration]));
   window.__adtObs = o;
@@ -272,12 +289,16 @@ function pagePerf() {
 
   perf.push(C(o.lcp ? grade(o.lcp, 2500, 4000) : "info", "LCP – Largest Contentful Paint", o.lcp ? ms(o.lcp) : "brak danych", o.lcpEl && o.lcpEl.isConnected ? [it(o.lcpEl, "element LCP")] : [], "Dobrze ≤ 2,5 s, słabo > 4 s. Czas wyrenderowania największego elementu."));
   perf.push(C(o.fcp ? grade(o.fcp, 1800, 3000) : "info", "FCP – First Contentful Paint", o.fcp ? ms(o.fcp) : "brak danych"));
-  perf.push(C(grade(o.cls || 0, 0.1, 0.25), "CLS – przesunięcia układu", (o.cls || 0).toFixed(3), [...new Set(o.clsEls || [])].filter(e => e.isConnected).map(e => it(e, "przesuwał się")), "Dobrze ≤ 0,1. Elementy, które skaczą przy ładowaniu."));
-  perf.push(C(o.inp ? grade(o.inp, 200, 500) : "info", "INP – responsywność interakcji", o.inp ? ms(o.inp) + " (" + o.inpName + ")" : "kliknij coś na stronie i przeskanuj ponownie", null, "Najwolniejsza reakcja na klik lub klawisz. Dobrze ≤ 200 ms."));
+  const clsSupported = !!o.supported?.["layout-shift"];
+  perf.push(C(clsSupported ? grade(o.cls || 0, 0.1, 0.25) : "info", "CLS – przesunięcia układu", clsSupported ? (o.cls || 0).toFixed(3) : "brak obsługi pomiaru", [...new Set(o.clsEls || [])].filter(e => e.isConnected).map(e => it(e, "przesuwał się")), "Dobrze ≤ 0,1. Elementy, które skaczą przy ładowaniu."));
+  const interactions = [...(o.interactions?.values() || [])].sort((a, b) => b.duration - a.duration);
+  const interactionCount = Number.isFinite(performance.interactionCount) ? performance.interactionCount : interactions.length;
+  const inp = interactions[Math.min(Math.floor(interactionCount / 50), interactions.length - 1)];
+  perf.push(C(inp ? grade(inp.duration, 200, 500) : "info", "INP – szacunek responsywności", inp ? ms(inp.duration) + " (" + inp.name + ")" : o.supported?.event ? "wykonaj interakcję i przeskanuj ponownie" : "brak obsługi pomiaru", null, "Szacunek na podstawie dostępnych zdarzeń w głównej ramce. Dobrze ≤ 200 ms."));
   perf.push(C(nav.responseStart ? grade(nav.responseStart, 800, 1800) : "info", "TTFB – odpowiedź serwera", nav.responseStart ? ms(nav.responseStart) : "–"));
   const long = o.long || [];
   const tbt = long.reduce((a, [, d]) => a + Math.max(0, d - 50), 0);
-  perf.push(C(grade(tbt, 200, 600), "Long tasks / TBT", long.length + " zadań > 50 ms, blokada " + ms(tbt), long.slice(-30).map(([s, d]) => ({ text: "start " + ms(s) + ", trwało " + ms(d) })), "Długie zadania JS blokują wątek główny, co daje zacięcia i lagi przy klikaniu."));
+  perf.push(C(o.supported?.longtask ? grade(tbt, 200, 600) : "info", "Long tasks / TBT", o.supported?.longtask ? long.length + " zadań > 50 ms, blokada " + ms(tbt) : "brak obsługi pomiaru", long.slice(-30).map(([s, d]) => ({ text: "start " + ms(s) + ", trwało " + ms(d) })), "Długie zadania JS blokują wątek główny, co daje zacięcia i lagi przy klikaniu."));
   if (performance.memory) {
     const m = performance.memory;
     perf.push(C(m.usedJSHeapSize / m.jsHeapSizeLimit > 0.5 ? "warn" : "info", "Pamięć JS (heap)", kb(m.usedJSHeapSize) + " z " + kb(m.totalJSHeapSize)));
@@ -943,12 +964,7 @@ async function getCookieChecks() {
 const SCANS = {
   async perf() { await runInPage(installObservers); await new Promise(r => setTimeout(r, 300)); return runInPage(pagePerf); },
   async resp() { return runInPage(pageResp); },
-  async a11y() {
-    let emu = false;
-    if (!await evalRaw("document.hasFocus()")) { try { await bg({ type: "focus-emu", tabId: TAB_ID, on: true }); emu = true; } catch { } }
-    try { return await runInPage(pageA11y); }
-    finally { if (emu) await bg({ type: "focus-emu", tabId: TAB_ID, on: false }).catch(() => { }); }
-  },
+  async a11y() { return runInPage(pageA11y); },
   async sec() {
     let h = null;
     try { h = await getMainHeaders(); } catch (e) { toast("Nie udało się pobrać nagłówków: " + e.message); }
@@ -964,37 +980,65 @@ const SCANS = {
   async seo() { return runInPage(pageSeo); },
 };
 
+const scanSequence = {};
+const pageResultKeys = ["perf", "resp", "a11y", "seo"];
+let overviewSequence = 0;
 async function scan(k) {
   const box = $("#" + k + "Results");
+  const trackPageResult = pageResultKeys.includes(k);
+  const nav = navCount, sequence = (scanSequence[k] || 0) + 1;
+  if (trackPageResult) {
+    scanSequence[k] = sequence;
+    delete lastResults[k];
+    delete scores[k];
+    renderScores();
+  }
   box.innerHTML = '<p class="hint">Skanuję…</p>';
   try {
     const groups = cleanGroups(await SCANS[k]());
+    if (trackPageResult && (nav !== navCount || sequence !== scanSequence[k])) return false;
     lastResults[k] = groups;
     renderChecks(box, groups);
     scores[k] = scoreOf(groups);
     renderScores();
+    return true;
   } catch (e) {
+    if (trackPageResult && (nav !== navCount || sequence !== scanSequence[k])) return false;
     box.innerHTML = ""; const p = document.createElement("p"); p.className = "hint"; p.style.color = "var(--bad)";
     p.textContent = "Błąd: " + e.message; box.appendChild(p);
+    return false;
   }
 }
 async function loadOverview() {
+  const nav = navCount, sequence = ++overviewSequence;
   try {
     const rows = await runInPage(pageOverview);
+    if (nav !== navCount || sequence !== overviewSequence) return false;
     lastOverview = rows;
     const t = $("#overviewTable"); t.innerHTML = "";
     for (const [k, v] of rows) { const tr = t.insertRow(); tr.insertCell().textContent = k; tr.insertCell().textContent = v; }
-  } catch (e) { $("#overviewTable").innerHTML = ""; toast("Błąd: " + e.message); }
+    return true;
+  } catch (e) {
+    if (nav !== navCount || sequence !== overviewSequence) return false;
+    lastOverview = [];
+    $("#overviewTable").innerHTML = ""; toast("Błąd: " + e.message);
+    return false;
+  }
 }
 async function scanAll() {
   const b = $("#scanAll"); b.disabled = true; b.textContent = "Skanuję…";
-  await loadOverview();
-  for (const k of Object.keys(SCANS)) await scan(k);
-  b.disabled = false; b.textContent = "Skanuj wszystko";
+  const nav = navCount;
+  try {
+    await loadOverview();
+    for (const k of Object.keys(SCANS)) {
+      if (nav !== navCount) return false;
+      await scan(k);
+    }
+    return nav === navCount;
+  } finally { b.disabled = false; b.textContent = "Skanuj wszystko"; }
 }
 
 let fpsTimer = null, fpsAll = [], fpsHist = [];
-const HZ = [30, 48, 50, 60, 72, 75, 90, 100, 120, 144, 160, 165, 170, 175, 180, 200, 240, 280, 360, 480];
 function startFpsInPage() {
   if (window.__adtFps) { window.__adtFps.run = true; return true; }
   const s = { d: [], run: true }; let last = performance.now();
@@ -1025,27 +1069,26 @@ async function fpsToggle() {
     fpsHist.push(fps); if (fpsHist.length > 120) fpsHist.shift();
     const sorted = [...fpsAll].sort((a, b) => a - b);
     const med = sorted[Math.floor(sorted.length / 2)];
-    const hzRaw = 1000 / med;
-    const hz = HZ.reduce((a, b) => Math.abs(b - hzRaw) < Math.abs(a - hzRaw) ? b : a);
+    const cadence = 1000 / med;
     const jank = fpsAll.filter(x => x > med * 1.5).length;
     $("#fpsNow").textContent = Math.round(fps);
-    $("#fpsNow").style.color = fps >= hz * 0.9 ? "var(--ok)" : fps >= hz * 0.6 ? "var(--warn)" : "var(--bad)";
-    $("#fpsHz").textContent = (Math.abs(hz - hzRaw) < 4 ? hz : hzRaw.toFixed(1)) + " Hz";
+    $("#fpsNow").style.color = "";
+    $("#fpsHz").textContent = cadence.toFixed(1) + " kl./s";
     $("#fpsMin").textContent = Math.round(Math.min(...fpsHist));
     $("#fpsJank").textContent = (jank / fpsAll.length * 100).toFixed(1) + "%";
     $("#frameTime").textContent = (sum / d.length).toFixed(2) + " ms";
     $("#heap").textContent = r.heap ? (r.heap / 1048576).toFixed(1) + " MB" : "–";
-    drawChart(hz);
+    drawChart(cadence);
   }, 500);
 }
-function drawChart(hz) {
+function drawChart(cadence) {
   const cv = $("#fpsChart"), dpr = devicePixelRatio;
   cv.width = cv.clientWidth * dpr; cv.height = 90 * dpr;
-  const g = cv.getContext("2d"), W = cv.width, H = cv.height, max = Math.max(hz * 1.1, ...fpsHist);
+  const g = cv.getContext("2d"), W = cv.width, H = cv.height, max = Math.max(cadence * 1.1, ...fpsHist);
   g.clearRect(0, 0, W, H);
   g.strokeStyle = "#2a2a2a"; g.setLineDash([4 * dpr, 4 * dpr]); g.beginPath();
-  const yHz = H - hz / max * H; g.moveTo(0, yHz); g.lineTo(W, yHz); g.stroke(); g.setLineDash([]);
-  g.fillStyle = "#a3a3a3"; g.font = 10 * dpr + "px Inter, Segoe UI"; g.fillText(hz + " Hz", 4 * dpr, yHz - 3 * dpr);
+  const yCadence = H - cadence / max * H; g.moveTo(0, yCadence); g.lineTo(W, yCadence); g.stroke(); g.setLineDash([]);
+  g.fillStyle = "#a3a3a3"; g.font = 10 * dpr + "px Inter, Segoe UI"; g.fillText("Mediana " + cadence.toFixed(1), 4 * dpr, yCadence - 3 * dpr);
   g.strokeStyle = "#ffffff"; g.lineWidth = 2 * dpr; g.beginPath();
   fpsHist.forEach((v, i) => { const x = i / 119 * W, y = H - v / max * H; i ? g.lineTo(x, y) : g.moveTo(x, y); });
   g.stroke();
@@ -1100,9 +1143,23 @@ function toggleFocusTrack() {
 
 const netRows = [];
 function fmtSize(b) { return b < 0 || b == null ? "–" : b >= 1048576 ? (b / 1048576).toFixed(2) + " MB" : b >= 1024 ? (b / 1024).toFixed(1) + " KB" : b + " B"; }
+function networkType(e) {
+  const cause = String(e._resourceType || e._cause?.type || "").toLowerCase();
+  if (["document", "script", "stylesheet", "image", "font", "xhr", "fetch", "media"].includes(cause)) return cause;
+  if (cause === "xmlhttprequest") return "xhr";
+  const mime = String(e.response?.content?.mimeType || "").split(";", 1)[0].toLowerCase();
+  if (mime === "text/css") return "stylesheet";
+  if (/^(text|application)\/(javascript|ecmascript|x-javascript)$/.test(mime)) return "script";
+  if (mime.startsWith("image/")) return "image";
+  if (mime.startsWith("font/") || /^(application\/(woff2?|x-font-\w+|vnd\.ms-fontobject))$/.test(mime)) return "font";
+  if (/^(audio|video)\//.test(mime)) return "media";
+  if (mime === "text/html" && e.request?.url === e.documentURL) return "document";
+  return "other";
+}
 function addNet(e) {
-  const size = e.response._transferSize ?? e.response.bodySize ?? e.response.content.size;
-  netRows.push({ status: e.response.status, method: e.request.method, type: e._resourceType || (e.response.content.mimeType || "").split("/")[1] || "other", size, time: e.time, url: e.request.url });
+  if (!e?.response || !e?.request) return;
+  const size = e.response._transferSize ?? e.response.bodySize ?? e.response.content?.size;
+  netRows.push({ status: e.response.status, method: e.request.method, type: networkType(e), size, time: e.time, url: e.request.url });
   if (netRows.length > 3000) netRows.shift();
   scheduleNet();
 }
@@ -1146,10 +1203,14 @@ $("#focusTrack").onclick = toggleFocusTrack;
 ["#netFilter", "#netType", "#netErrors"].forEach(s => $(s).addEventListener("input", renderNet));
 $("#netClear").onclick = () => { netRows.length = 0; renderNet(); };
 
-if (chrome.devtools.network && chrome.devtools.network.getHAR) chrome.devtools.network.getHAR(har => (har.entries || []).forEach(addNet));
+if (/Firefox\//.test(navigator.userAgent)) $("#netHint").hidden = false;
+if (chrome.devtools.network && chrome.devtools.network.getHAR) chrome.devtools.network.getHAR(har => (har?.entries || []).forEach(addNet));
 if (chrome.devtools.network && chrome.devtools.network.onRequestFinished) chrome.devtools.network.onRequestFinished.addListener(addNet);
 if (chrome.devtools.network && chrome.devtools.network.onNavigated) chrome.devtools.network.onNavigated.addListener(() => {
   navCount++;
+  overviewSequence++;
+  lastOverview = [];
+  $("#overviewTable").innerHTML = "";
   netRows.length = 0;
   for (const k in scores) delete scores[k];
   for (const k in lastResults) delete lastResults[k];
@@ -1185,10 +1246,13 @@ const ST = { ok: "OK", warn: "Uwaga", bad: "Problem", info: "Info" };
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 async function ensureScanned() {
+  const nav = navCount;
   const missing = Object.keys(SCANS).filter(k => !lastResults[k]);
   if (missing.length === Object.keys(SCANS).length) { toast("Najpierw skanuję stronę…", 4000); await scanAll(); }
-  else if (missing.length) { await loadOverview(); for (const k of missing) await scan(k); }
+  else if (missing.length) { await loadOverview(); for (const k of missing) { if (nav !== navCount) break; await scan(k); } }
   else if (!lastOverview.length) await loadOverview();
+  if (nav !== navCount) throw new Error("Strona zmieniła się podczas skanowania. Wygeneruj raport ponownie.");
+  if (!lastOverview.length || pageResultKeys.some(k => !lastResults[k])) throw new Error("Nie wszystkie pomiary strony zakończyły się poprawnie. Ponów skanowanie.");
 }
 function reportData(opts) {
   const url = (lastOverview.find(r => r[0] === "URL") || [, ""])[1];
@@ -1305,7 +1369,13 @@ function copyText(text) {
 }
 async function makeReport(kind) {
   const btn = $("#reportGo"); btn.disabled = true; btn.textContent = "Generuję…";
+  let preview = null;
   try {
+    if (kind === "pdf") {
+      preview = window.open("", "_blank");
+      if (!preview) throw new Error("Przeglądarka zablokowała nowe okno. Zezwól na jego otwarcie lub pobierz HTML.");
+      preview.document.body.textContent = "Przygotowuję raport…";
+    }
     if ($("#rpRescan").checked) { for (const k in lastResults) delete lastResults[k]; }
     await ensureScanned();
     const opts = { onlyIssues: $("#rpIssues").checked, withItems: $("#rpItems").checked, withOverview: $("#rpOverview").checked, maxItems: 25 };
@@ -1313,14 +1383,16 @@ async function makeReport(kind) {
     if (kind === "html") { download(base + ".html", await buildHtml(d, opts), "text/html"); toast("Pobrano raport HTML"); }
     else if (kind === "pdf") {
       const url = URL.createObjectURL(new Blob([await buildHtml(d, opts)], { type: "text/html" }));
-      const w = window.open(url, "_blank");
-      toast(w ? "Raport otwarty w nowej karcie – Ctrl+P → Zapisz jako PDF" : "Przeglądarka zablokowała okno – użyj „Pobierz HTML”", 5000);
+      if (preview.closed) { URL.revokeObjectURL(url); throw new Error("Okno podglądu zostało zamknięte"); }
+      preview.location.replace(url);
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      toast("Raport otwarty w nowej karcie – Ctrl+P → Zapisz jako PDF", 5000);
     }
     else if (kind === "md") { const md = buildMd(d, opts); if (copyText(md)) toast("Skopiowano Markdown do schowka"); else download(base + ".md", md, "text/markdown"); }
     else if (kind === "mdfile") { download(base + ".md", buildMd(d, opts), "text/markdown"); toast("Pobrano raport Markdown"); }
     else if (kind === "json") { const { _checks, ...clean } = d; download(base + ".json", JSON.stringify(clean, null, 2), "application/json"); toast("Pobrano JSON"); }
     else if (kind === "csv") { download(base + ".csv", buildCsv(d), "text/csv"); toast("Pobrano CSV (Excel)"); }
-  } catch (e) { toast("Błąd raportu: " + e.message, 4000); }
+  } catch (e) { if (preview && !preview.closed) preview.close(); toast("Błąd raportu: " + e.message, 4000); }
   btn.disabled = false; btn.textContent = "Generuj";
 }
 $("#reportGo").onclick = () => makeReport($("#rpFormat").value);

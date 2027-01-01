@@ -16,7 +16,7 @@
     <button data-tab="seo"><img class="em" src="icons/emotes/search.png" alt="">SEO</button>
     <button data-tab="net"><img class="em" src="icons/emotes/wifi.png" alt="">Sieć</button>
     <span class="nav-sep"></span>
-    <button data-tab="device"><img class="em" src="icons/emotes/laptop.png" alt="">Urządzenia</button>
+    <button data-tab="screenshots"><img class="em" src="icons/emotes/camera.png" alt="">Zrzut ekranu</button>
     <button data-tab="links"><img class="em" src="icons/emotes/link.png" alt="">Linki</button>
     <button data-tab="design"><img class="em" src="icons/emotes/palette.png" alt="">Kolory i fonty</button>
     <button data-tab="social"><img class="em" src="icons/emotes/send.png" alt="">Udostępnianie</button>
@@ -44,7 +44,7 @@
       </div>
       <div class="stats">
         <div class="stat"><b id="fpsNow">–</b><span>FPS teraz</span></div>
-        <div class="stat"><b id="fpsHz">–</b><span>Odświeżanie ekranu</span></div>
+      <div class="stat"><b id="fpsHz">–</b><span>Mediana rytmu klatek</span></div>
         <div class="stat"><b id="fpsMin">–</b><span>Min FPS</span></div>
         <div class="stat"><b id="fpsJank">–</b><span>Przycięte klatki</span></div>
         <div class="stat"><b id="frameTime">–</b><span>Śr. czas klatki</span></div>
@@ -72,7 +72,7 @@
       <button id="focusTrack">Śledź fokus</button>
     </div>
     <div id="focusNow" class="focus-now hidden"></div>
-    <p class="hint">Test fokusu na chwilę ustawia fokus na każdym przycisku i linku i porównuje style. Jeśli strona otwiera coś na fokus, może to mignąć. Gdy strona nie ma fokusu, test na chwilę włącza chrome.debugger, więc może pojawić się żółty pasek.</p>
+    <p class="hint">Test fokusu na chwilę ustawia fokus na przyciskach i linkach i porównuje style. Jeśli strona nie ma fokusu, kliknij ją przed testem. Niektóre wyniki mogą wymagać ręcznego sprawdzenia.</p>
     <div id="a11yResults" class="results"></div>
   </section>
 
@@ -90,35 +90,12 @@
     <div id="seoResults" class="results"></div>
   </section>
 
-  <section id="device" class="tab">
-    <h2>Symulator urządzeń i sieci</h2>
-    <div class="cols">
-      <div class="card-box">
-        <h3>Urządzenie</h3>
-        <div id="devList" class="chips"></div>
-        <div class="bar">
-          <label>Szer. <input id="devW" type="number" min="200" max="4000" style="width:78px"></label>
-          <label>Wys. <input id="devH" type="number" min="200" max="4000" style="width:78px"></label>
-          <label>DPR <input id="devDpr" type="number" step="0.25" min="1" max="4" style="width:60px"></label>
-          <label><input id="devTouch" type="checkbox"> dotyk</label>
-          <button id="devRotate">⟲ Obróć</button>
-        </div>
-      </div>
-      <div class="card-box">
-        <h3>Sieć</h3>
-        <div id="netList" class="chips"></div>
-        <h3>Procesor</h3>
-        <div id="cpuList" class="chips"></div>
-      </div>
-    </div>
+  <section id="screenshots" class="tab">
+    <h2>Zrzut ekranu</h2>
     <div class="bar">
-      <button id="emuApply" class="primary">Zastosuj i przeładuj</button>
-      <button id="emuReset">Resetuj</button>
-      <button id="shotView">Zrzut ekranu</button>
-      <button id="shotFull">Zrzut całej strony</button>
-      <span id="emuState" class="hint"></span>
+      <button id="shotView" class="primary">Zapisz widoczny obszar</button>
     </div>
-    <p class="hint">W Chrome, Brave i Edge emulacja używa chrome.debugger; przeglądarka pokaże wtedy pasek debugowania. Firefox nie udostępnia tego API, więc emulacja urządzeń, sieci, CPU i zrzuty ekranu są tam wyłączone. Pozostałe skany i raporty działają normalnie.</p>
+    <p class="hint">Przed wykonaniem zrzutu upewnij się, że badana karta jest aktywna.</p>
   </section>
 
   <section id="links" class="tab">
@@ -181,6 +158,7 @@
       <button id="netClear">Wyczyść</button>
       <span id="netSummary" class="hint"></span>
     </div>
+    <p id="netHint" class="hint" hidden>W Firefoksie otwórz przynajmniej raz wbudowaną zakładkę Sieć, a następnie wróć tutaj. Aby zobaczyć nowe żądania, przeładuj badaną stronę.</p>
     <table class="net">
       <thead><tr><th>Status</th><th>Metoda</th><th>Typ</th><th>Rozmiar</th><th>Czas</th><th>URL</th></tr></thead>
       <tbody id="netBody"></tbody>
@@ -190,7 +168,7 @@
 
 <div id="toast" class="toast hidden"></div>
 <script src="panel.js"></script>
-<script src="devices.js"></script>
+<script src="screenshots.js"></script>
 <script src="links.js"></script>
 <script src="design.js"></script>
 <script src="social.js"></script>

@@ -103,12 +103,7 @@ table.net tr.slow td:nth-child(5) { color: var(--warn); }
 
 .nav-sep { width: 1px; background: var(--line); margin: 2px 4px; }
 h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); margin: 4px 0 8px; font-weight: 600; }
-.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px; margin-bottom: 10px; }
 .card-box { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-.chips button { font-size: 11px; padding: 3px 9px; border-radius: 9999px; }
-.chips button small { color: var(--dim); margin-left: 4px; }
-.chips button.on small { color: #333; }
 textarea { width: 100%; font: 11px var(--mono); color: var(--fg); background: var(--bg3); border: 1px solid var(--line); border-radius: 8px; padding: 8px; resize: vertical; }
 
 .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin-bottom: 14px; }

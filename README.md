@@ -33,7 +33,7 @@
 | <img src="docs/emotes/shield.png" height="24" alt=""> | **Security** | Headers (CSP, HSTS…), cookie flags, libraries with known CVEs, secrets and DOM XSS in JS, CSRF, open redirects, optional exposed-files test |
 | <img src="docs/emotes/search.png" height="24" alt=""> | **SEO** | Title, description, H1, canonical, Open Graph, JSON-LD, empty links |
 | <img src="docs/emotes/wifi.png" height="24" alt=""> | **Network** | Live request list with filters and errors |
-| <img src="docs/emotes/laptop.png" height="24" alt=""> | **Devices** | Phone and tablet emulation, slow network (3G / 4G / offline), CPU throttling, full-page screenshots |
+| <img src="docs/emotes/camera.png" height="24" alt=""> | **Screenshots** | Save the visible area of the active inspected tab |
 | <img src="docs/emotes/link.png" height="24" alt=""> | **Links** | Broken links, redirects, timeouts, `http://` on HTTPS pages |
 | <img src="docs/emotes/palette.png" height="24" alt=""> | **Colors & fonts** | Page palette, CSS variables, text/background contrast, typography, eyedropper |
 | <img src="docs/emotes/send.png" height="24" alt=""> | **Sharing** | Link previews for Google, Facebook, X, LinkedIn and Discord |
@@ -62,13 +62,17 @@ To update: `git pull`, click ↻ on the extension card and reopen F12.
 
 ### Firefox
 
-Firefox does not implement Chrome's `debugger` API. Page scans, audits, link checks, reports and DevTools unlock work; device/network/CPU emulation, screenshots and CSS/JS coverage require Chrome, Brave or Edge.
+Firefox can capture the visible area of the active inspected tab. Some performance measurements depend on browser API support. Unavailable measurements are informational and do not affect the score.
+
+If the request list is empty, open the built-in Network tab at least once and reload the inspected page.
 
 1. Run `./build-firefox.ps1` in PowerShell from the project folder.
 2. Open `about:debugging#/runtime/this-firefox` and click **Load Temporary Add-on…**.
 3. Select `dist/firefox/manifest.json`, then open DevTools with F12.
 
 This temporary add-on must be loaded again after restarting Firefox.
+
+Run the local tests with `node --test tests/panel.test.cjs`.
 
 #### Publish on addons.mozilla.org
 
@@ -78,7 +82,7 @@ Build the upload package from the project folder in PowerShell:
 .\build-firefox.ps1
 ```
 
-The script creates `dist/AstroDevs-DevTools-Firefox-1.2.0.zip`. Sign in to the [AMO Developer Hub](https://addons.mozilla.org/developers/), choose **Submit a New Add-on** → **On this site**, and upload that ZIP. Complete the listing details and submit it for review. Firefox emulation features that rely on Chrome's `debugger` API are unavailable; mention this in **Notes for Reviewers**. The build is checked with `web-ext lint`; its current warnings cover unsupported debugger APIs and a dynamic `innerHTML` assignment.
+The script creates `dist/AstroDevs-DevTools-Firefox-1.2.0.zip`. Sign in to the [AMO Developer Hub](https://addons.mozilla.org/developers/), choose **Submit a New Add-on** → **On this site**, and upload that ZIP. Complete the listing details and submit it for review.
 
 ## <img src="docs/emotes/camera.png" height="28" align="top" alt=""> Screenshots
 
@@ -93,7 +97,7 @@ The script creates `dist/AstroDevs-DevTools-Firefox-1.2.0.zip`. Sign in to the [
   </tr>
   <tr>
     <td><img src="docs/screenshots/06-social.png" alt="Sharing"><br><sub><b>Sharing</b>: previews across platforms</sub></td>
-    <td><img src="docs/screenshots/07-device.png" alt="Devices"><br><sub><b>Devices</b>: phones, network and CPU</sub></td>
+    <td><sub>Screenshots: save the visible area of the active tab</sub></td>
   </tr>
 </table>
 
@@ -113,7 +117,6 @@ The extension asks for broad permissions, so here is exactly why each one is nee
 |---|---|
 | `<all_urls>` | analyse any page, check links without CORS restrictions |
 | `cookies` | check Secure / HttpOnly / SameSite flags, including cookies hidden from JavaScript |
-| `debugger` | device, network and CPU emulation, screenshots, page focus during the focus test (Brave shows a yellow bar while active) |
 | `scripting` | DevTools unlock on sites that block it, cleaning up overlays after F12 is closed |
 | `storage` | remember settings |
 
@@ -136,11 +139,11 @@ manifest.json     extension config (MV3)
 devtools.*        registers the F12 tab
 panel.html/css    panel UI
 panel.js          scans, reports, focus, FPS, network
-devices.js        device, network and CPU emulation
+screenshots.js    visible-area screenshots
 links.js          link checker
 design.js         colors, fonts, eyedropper
 social.js         sharing previews
-background.js     service worker: cookies, debugger (CDP), links, cleanup
+background.js     background script: links, cleanup and messaging
 unlock.js         DevTools unlock
 icons/            AstroDevs logo
 docs/             banner, emotes and screenshots
