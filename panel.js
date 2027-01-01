@@ -1242,6 +1242,23 @@ function switchTab(k) {
 $$("nav button").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
 $$("[data-scan]").forEach(b => b.onclick = () => scan(b.dataset.scan));
 $("#scanAll").onclick = scanAll;
+$("#openViewport").onclick = async () => {
+  const button = $("#openViewport");
+  button.disabled = true;
+  try {
+    const result = await (globalThis.browser || chrome).runtime.sendMessage({
+      type: "open-viewport-window", tabId: chrome.devtools.inspectedWindow.tabId,
+    });
+    if (!result || result.error) throw new Error(result && result.error || "Nie udało się otworzyć okna.");
+    const size = result.actual && (result.actual.width + " × " + result.actual.height);
+    button.querySelector("small").textContent = size ? "Ostatni pomiar " + size : "Okno otwarte";
+    toast(result.warning || "Otworzono okno testowe. Otwórz w nim F12, aby analizować tę kartę.", 5000);
+  } catch (error) {
+    toast(error.message || "Nie udało się otworzyć okna testowego.", 5000);
+  } finally {
+    button.disabled = false;
+  }
+};
 $("#reload").onclick = () => chrome.devtools.inspectedWindow.reload({ ignoreCache: true });
 $("#fpsToggle").onclick = fpsToggle;
 $("#tabOrder").onclick = async () => {
