@@ -48,6 +48,17 @@ test('unsupported performance entries are excluded from scoring', () => {
   assert.equal(checks.find(x => x.label.startsWith('INP')).value, '120 ms (click)');
 });
 
+test('comparison score is unchanged by browser-dependent measurements', () => {
+  const context = vm.createContext({});
+  vm.runInContext(section(panel, 'const comparisonExcluded', 'const scores ='), context);
+  const score = vm.runInContext('scoreOf', context);
+  const common = [{ status: 'ok', label: 'Meta viewport' }, { status: 'warn', label: 'Canonical' }];
+  const chrome = [...common, { status: 'ok', label: 'CLS – przesunięcia układu' }, { status: 'bad', label: 'Rozmiar zasobów po kodowaniu' }];
+  const firefox = [...common, { status: 'info', label: 'CLS – przesunięcia układu' }];
+  assert.equal(score([['Test', chrome]]), 75);
+  assert.equal(score([['Test', firefox]]), 75);
+});
+
 test('a scan finishing after navigation cannot restore old results', async () => {
   let finish;
   const pending = new Promise(resolve => { finish = resolve; });
@@ -74,6 +85,36 @@ test('network types match filter names for common Firefox MIME types', () => {
   assert.equal(type('text/css'), 'stylesheet');
   assert.equal(type('image/webp'), 'image');
   assert.equal(context.networkType({ _cause: { type: 'xmlhttprequest' } }), 'xhr');
+});
+
+test('missing resource timing entries make size and count informational', () => {
+  const image = {
+    complete: true, naturalWidth: 100, currentSrc: 'https://example.com/image.png',
+    style: {}, getAttribute: () => null, getBoundingClientRect: () => ({ top: 0 }),
+  };
+  const context = vm.createContext({
+    window: {}, URL, location: { href: 'https://example.com/', origin: 'https://example.com', hostname: 'example.com' },
+    document: { baseURI: 'https://example.com/', images: [image], getElementsByTagName: () => [], querySelectorAll: () => [] },
+    performance: { getEntriesByType: type => type === 'navigation' ? [{ encodedBodySize: 100 }] : [] },
+    getComputedStyle: () => ({ aspectRatio: 'auto' }), devicePixelRatio: 1, innerHeight: 800,
+    C: (status, label, value) => ({ status, label, value }), grade: () => 'ok',
+    ms: String, kb: String, it: () => ({}),
+  });
+  vm.runInContext(section(panel, 'function pagePerf()', 'function pageResp()'), context);
+  const checks = vm.runInContext('pagePerf()[1][1]', context);
+  assert.equal(checks.find(x => x.label.startsWith('Rozmiar zasobów')).status, 'info');
+  assert.equal(checks.find(x => x.label.startsWith('Wpisy zasobów')).status, 'info');
+  const imageCheck = () => vm.runInContext('pagePerf()[2][1]', context).find(x => x.label.startsWith('Duże PNG/JPG'));
+  assert.equal(imageCheck().status, 'info');
+  context.performance.getEntriesByType = type => type === 'navigation' ? [{ encodedBodySize: 100 }] : [
+    { name: image.currentSrc, initiatorType: 'other', encodedBodySize: 150000, duration: 10 },
+  ];
+  assert.equal(imageCheck().status, 'warn');
+  assert.equal(imageCheck().value, '1');
+  context.performance.getEntriesByType = type => type === 'navigation' ? [{ encodedBodySize: 100 }] : [
+    { name: image.currentSrc, initiatorType: 'img', encodedBodySize: 0, duration: 10 },
+  ];
+  assert.equal(imageCheck().status, 'info');
 });
 
 test('visible capture refuses an inactive inspected tab', async () => {

@@ -171,8 +171,14 @@ function renderChecks(container, groups) {
     }
   }
 }
+const comparisonExcluded = new Set([
+  "LCP – Largest Contentful Paint", "CLS – przesunięcia układu", "INP – szacunek responsywności", "Long tasks / TBT",
+  "Rozmiar zasobów po kodowaniu", "Wpisy zasobów w osi czasu",
+  "Duże PNG/JPG (> 100 KB) – użyj WebP/AVIF",
+  "Widoczny wskaźnik fokusu", "Słabo widoczny fokus (kontrast / grubość)", "Fokus zasłonięty przez inne elementy",
+]);
 function scoreOf(groups) {
-  const all = groups.flatMap(g => g[1]).filter(c => c.status !== "info");
+  const all = groups.flatMap(g => g[1]).filter(c => c.status !== "info" && !comparisonExcluded.has(c.label));
   if (!all.length) return null;
   const p = all.reduce((a, c) => a + (c.status === "ok" ? 1 : c.status === "warn" ? 0.5 : 0), 0);
   return Math.round(p / all.length * 100);
@@ -222,6 +228,7 @@ function pageOverview() {
   const conn = navigator.connection;
   return [
     ["URL", location.href],
+    ["Wersja punktacji", "Porównawcza v3"],
     ["Tytuł", document.title || "(brak)"],
     ["Protokół / HTTP", location.protocol.replace(":", "") + " / " + (nav.nextHopProtocol || "?")],
     ["Doctype / tryb", (document.doctype ? "<!DOCTYPE " + document.doctype.name + ">" : "brak") + " / " + document.compatMode],
@@ -305,8 +312,28 @@ function pagePerf() {
   }
 
   const total = res.reduce((a, r) => a + (r.transferSize || 0), 0) + (nav.transferSize || 0);
-  load.push(C(grade(total / 1048576, 1.6, 4), "Waga strony (transfer)", kb(total)));
-  load.push(C(grade(res.length, 80, 150), "Liczba żądań", res.length + 1));
+  const normalizeUrl = value => { try { const u = new URL(value, document.baseURI); u.hash = ""; return /^https?:$/.test(u.protocol) ? u.href : ""; } catch { return ""; } };
+  const unique = new Map();
+  for (const r of res) {
+    const url = normalizeUrl(r.name);
+    if (url && (!unique.has(url) || (r.encodedBodySize || 0) > (unique.get(url).encodedBodySize || 0))) unique.set(url, r);
+  }
+  const resources = [...unique.values()];
+  const bodySize = resources.reduce((a, r) => a + (r.encodedBodySize || 0), (nav.encodedBodySize || 0));
+  const hiddenSizes = resources.filter(r => {
+    try { return new URL(r.name, location.href).origin !== location.origin && !r.encodedBodySize; }
+    catch { return false; }
+  }).length;
+  const recorded = new Set(unique.keys());
+  const expected = new Set([
+    ...[...document.images].filter(i => i.complete && i.naturalWidth).map(i => normalizeUrl(i.currentSrc || i.src)),
+    ...[...document.querySelectorAll('script[src], link[rel~="stylesheet"][href]')].map(e => normalizeUrl(e.src || e.href)),
+  ].filter(Boolean));
+  const missingEntries = [...expected].filter(url => !recorded.has(url)).length;
+  const bodyComplete = !!nav.encodedBodySize && !hiddenSizes && !missingEntries;
+  load.push(C(bodyComplete ? grade(bodySize / 1048576, 1.6, 4) : "info", "Rozmiar zasobów po kodowaniu", kb(bodySize) + (bodyComplete ? "" : " (dane częściowe)"), null, "Rozmiar odpowiedzi dla unikalnych adresów obejmuje też zasoby z pamięci podręcznej. Brakujące wpisy osi czasu lub rozmiary zasobów zewnętrznych ograniczają pomiar."));
+  load.push(C("info", "Transfer sieciowy (bieżące ładowanie)", kb(total), null, "Zależy od pamięci podręcznej i danych udostępnionych przez przeglądarkę."));
+  load.push(C(missingEntries ? "info" : grade(res.length, 80, 150), "Wpisy zasobów w osi czasu", res.length + 1, null, missingEntries ? "Co najmniej " + missingEntries + " zasobów strony nie ma wpisu w osi czasu." : "Obejmuje zasoby i dokument. Wpisy mogą pochodzić z pamięci podręcznej."));
   let nodes = document.getElementsByTagName("*").length;
   load.push(C(grade(nodes, 1500, 3000), "Rozmiar DOM", nodes + " elementów"));
   const blocking = [...document.querySelectorAll("head script[src]")].filter(s => !s.async && !s.defer && s.type !== "module");
@@ -316,8 +343,8 @@ function pagePerf() {
   const byType = {};
   res.forEach(r => { const k = r.initiatorType; byType[k] = byType[k] || [0, 0]; byType[k][0]++; byType[k][1] += r.transferSize || 0; });
   load.push(C("info", "Zasoby wg typu", Object.keys(byType).length + " typów", Object.entries(byType).sort((a, b) => b[1][1] - a[1][1]).map(([k, [n, b]]) => ({ text: k + ": " + n + " szt., " + kb(b) }))));
-  const big = [...res].sort((a, b) => (b.transferSize || b.encodedBodySize) - (a.transferSize || a.encodedBodySize)).slice(0, 15);
-  load.push(C("info", "Największe zasoby", "top 15", big.map(r => ({ text: kb(r.transferSize || r.encodedBodySize) + "  " + ms(r.duration) + "  " + r.name }))));
+  const big = [...res].sort((a, b) => (b.encodedBodySize || 0) - (a.encodedBodySize || 0)).filter(r => r.encodedBodySize > 0).slice(0, 15);
+  load.push(C("info", "Największe zasoby", "top 15", big.map(r => ({ text: kb(r.encodedBodySize) + "  " + ms(r.duration) + "  " + r.name }))));
   const slow = res.filter(r => r.duration > 1000);
   load.push(C(slow.length ? "warn" : "ok", "Wolne zasoby (> 1 s)", slow.length, slow.map(r => ({ text: ms(r.duration) + "  " + r.name }))));
   const hp = location.hostname.split(".");
@@ -335,8 +362,15 @@ function pagePerf() {
   assets.push(C(noLazy.length > 3 ? "warn" : "ok", "Obrazy poniżej ekranu bez loading=lazy", noLazy.length, noLazy.map(i => it(i))));
   const noDim = imgs.filter(i => !i.getAttribute("width") && !i.getAttribute("height") && !i.style.aspectRatio && getComputedStyle(i).aspectRatio === "auto");
   assets.push(C(noDim.length ? "warn" : "ok", "Obrazy bez width/height (powodują CLS)", noDim.length, noDim.map(i => it(i))));
-  const oldFmt = res.filter(r => r.initiatorType === "img" && /\.(png|jpe?g|gif|bmp)(\?|$)/i.test(r.name) && r.encodedBodySize > 100 * 1024);
-  assets.push(C(oldFmt.length ? "warn" : "ok", "Duże PNG/JPG (> 100 KB) – użyj WebP/AVIF", oldFmt.length, oldFmt.map(r => ({ text: kb(r.encodedBodySize) + "  " + r.name }))));
+  const imageUrls = new Set([
+    ...imgs.map(i => normalizeUrl(i.currentSrc || i.src)),
+    ...res.filter(r => r.initiatorType === "img").map(r => normalizeUrl(r.name)),
+  ].filter(Boolean));
+  const legacyUrls = [...imageUrls].filter(url => /\.(png|jpe?g|gif|bmp)$/i.test(new URL(url).pathname));
+  const unknownImages = legacyUrls.filter(url => !(unique.get(url)?.encodedBodySize > 0));
+  const oldFmt = legacyUrls.map(url => unique.get(url)).filter(r => r && r.encodedBodySize > 100 * 1024);
+  const imageDataPartial = unknownImages.length > 0 || missingEntries > 0;
+  assets.push(C(oldFmt.length ? "warn" : imageDataPartial ? "info" : "ok", "Duże PNG/JPG (> 100 KB) – użyj WebP/AVIF", oldFmt.length + (imageDataPartial ? " (dane częściowe)" : ""), oldFmt.map(r => ({ text: kb(r.encodedBodySize) + "  " + r.name })), imageDataPartial ? "Przeglądarka nie udostępniła wszystkich rozmiarów zasobów. Brak danych nie oznacza braku dużych obrazów." : "Rozmiary unikalnych obrazów z osi czasu zasobów."));
   const fonts = res.filter(r => /\.(woff2?|ttf|otf|eot)(\?|$)/i.test(r.name));
   assets.push(C(fonts.length > 6 ? "warn" : "info", "Pliki fontów", fonts.length, fonts.map(r => ({ text: kb(r.transferSize || r.encodedBodySize) + "  " + r.name }))));
 
@@ -363,7 +397,11 @@ function pageResp() {
   const hScroll = !noX && document.documentElement.scrollWidth > W + 1;
   const all = [...document.body.getElementsByTagName("*")].slice(0, 5000);
   const clipped = (el) => { for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p).overflowX; if (o !== "visible") return true; } return false; };
-  const over = all.filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > W + 1 || r.left < -1) && getComputedStyle(e).position !== "fixed" && !clipped(e); });
+  const over = all.filter(e => {
+    const r = e.getBoundingClientRect();
+    const crossesEdge = (r.right > W + 1 && (hScroll || r.left < W)) || (r.left < -1 && r.right > 0);
+    return r.width > 0 && crossesEdge && getComputedStyle(e).position !== "fixed" && !clipped(e);
+  });
   const overTop = over.filter(e => !over.includes(e.parentElement));
   layout.push(C(hScroll ? "bad" : overTop.length ? "warn" : "ok", "Poziomy scroll / wychodzenie poza ekran", hScroll ? "strona przewija się w poziomie (" + document.documentElement.scrollWidth + "px > " + W + "px)" : overTop.length + " elementów", overTop.map(e => { const r = e.getBoundingClientRect(); return it(e, "left " + Math.round(r.left) + ", right " + Math.round(r.right)); })));
   const fixedW = all.filter(e => { const w = parseFloat(getComputedStyle(e).width); return e.style.width && /px/.test(e.style.width) && w > W; });
@@ -376,14 +414,27 @@ function pageResp() {
   layout.push(C(media.length ? "bad" : "ok", "Iframe/wideo szersze niż ekran", media.length, media.map(e => it(e))));
 
   const inter = [...document.querySelectorAll('a[href], button, input:not([type=hidden]), select, textarea, [role=button], [role=link], [onclick], summary')].filter(vis);
-  const tiny = [], small = [];
-  for (const e of inter) {
-    if (e.tagName === "A" && e.closest("p, li") && getComputedStyle(e).display === "inline") continue;
-    const r = e.getBoundingClientRect();
-    if (r.width < 24 || r.height < 24) tiny.push(it(e, Math.round(r.width) + "×" + Math.round(r.height)));
+  const tiny = [], small = [], spaced = [];
+  const targets = inter.map(e => [e, e.getBoundingClientRect()]).filter(([, r]) => r.right > 0 && r.left < W && r.width > 0 && r.height > 0);
+  const undersized = r => r.width < 24 || r.height < 24;
+  const center = r => [r.left + r.width / 2, r.top + r.height / 2];
+  const hasSpace = (e, r) => {
+    const [x, y] = center(r);
+    return targets.every(([other, q]) => {
+      if (other === e || e.contains(other) || other.contains(e)) return true;
+      const dx = Math.max(q.left - x, 0, x - q.right), dy = Math.max(q.top - y, 0, y - q.bottom);
+      if (dx * dx + dy * dy < 144) return false;
+      if (undersized(q)) { const [qx, qy] = center(q); if ((x - qx) ** 2 + (y - qy) ** 2 < 576) return false; }
+      return true;
+    });
+  };
+  for (const [e, r] of targets) {
+    if (e.tagName === "A" && e.closest("p") && getComputedStyle(e).display === "inline") continue;
+    if (undersized(r)) (hasSpace(e, r) ? spaced : tiny).push(it(e, Math.round(r.width) + "×" + Math.round(r.height)));
     else if (r.width < 44 || r.height < 44) small.push(it(e, Math.round(r.width) + "×" + Math.round(r.height)));
   }
-  touch.push(C(tiny.length ? "bad" : "ok", "Cele dotyku < 24×24 px (WCAG 2.5.8)", tiny.length, tiny));
+  touch.push(C(tiny.length ? "warn" : "ok", "Małe cele bez wystarczających odstępów (WCAG 2.5.8)", tiny.length, tiny, "Sprawdź ręcznie pozostałe wyjątki kryterium."));
+  if (spaced.length) touch.push(C("info", "Małe cele z wystarczającymi odstępami", spaced.length, spaced));
   touch.push(C(small.length > 5 ? "warn" : "info", "Cele dotyku < 44×44 px (zalecane na mobile)", small.length, small));
   const crowded = [];
   const rects = inter.slice(0, 600).map(e => [e, e.getBoundingClientRect()]);
@@ -470,8 +521,8 @@ function pageA11y() {
   try { prev && prev.focus && prev.focus({ preventScroll: true }); } catch { }
   scrollTo(sx, sy);
   focus.push(C(noRing.length ? (noRing.length > 3 ? "bad" : "warn") : unsure.length ? "info" : "ok", "Widoczny wskaźnik fokusu", noRing.length ? noRing.length + " z " + sample.length + " bez widocznego fokusu" : unsure.length ? "nie sprawdzono " + unsure.length + " z " + sample.length + " – kliknij w stronę i przeskanuj ponownie" : "wszystkie " + sample.length + " OK", noRing, "Sprawdzane: outline, box-shadow, tło, ramki, podkreślenie, ::before/::after i :focus-within rodzica (WCAG 2.4.7)."));
-  focus.push(C(weak.length ? "warn" : "ok", "Słabo widoczny fokus (kontrast / grubość)", weak.length, weak, "Wskaźnik fokusu powinien mieć kontrast ≥ 3:1 z tłem i grubość ≥ 2px (WCAG 2.4.11 / 2.4.13)."));
-  focus.push(C(hidden.length ? "warn" : "ok", "Fokus zasłonięty przez inne elementy", hidden.length, hidden, "Np. sticky header lub baner cookies przykrywa zaznaczony element (WCAG 2.4.11)."));
+  focus.push(C(weak.length ? "warn" : pageFocused && !unsure.length ? "ok" : "info", "Słabo widoczny fokus (kontrast / grubość)", weak.length || (!pageFocused || unsure.length ? "wymaga sprawdzenia po kliknięciu strony" : 0), weak, "Wskaźnik fokusu powinien mieć kontrast ≥ 3:1 z tłem i grubość ≥ 2px (WCAG 2.4.11 / 2.4.13)."));
+  focus.push(C(hidden.length ? "warn" : pageFocused ? "ok" : "info", "Fokus zasłonięty przez inne elementy", hidden.length || (pageFocused ? 0 : "wymaga sprawdzenia po kliknięciu strony"), hidden, "Np. sticky header lub baner cookies przykrywa zaznaczony element (WCAG 2.4.11)."));
   if (viaCss.length) focus.push(C("info", "Fokus tylko przez :focus-visible (do sprawdzenia ręcznie)", viaCss.length, viaCss, "CSS definiuje styl fokusu, ale przy programowym teście nie zadziałał. Sprawdź Tabem albo przyciskiem „Śledź fokus”."));
 
   const posTab = [...document.querySelectorAll("[tabindex]")].filter(e => e.tabIndex > 0);
