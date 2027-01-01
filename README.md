@@ -73,10 +73,13 @@ The Firefox version can capture the visible area of the active inspected tab. So
 The extension cannot switch on Firefox's built-in Responsive Design Mode. To use it, select the Responsive Design Mode button in the Firefox Developer Tools toolbar.
 
 If the request list is empty, open the built-in Network tab at least once and reload the inspected page.
-
-1. Run `./build-firefox.ps1` in PowerShell from the project folder.
-2. Open `about:debugging#/runtime/this-firefox` and click **Load Temporary Add-on…**.
-3. Select `dist/firefox/manifest.json`, then open DevTools with F12 and select **AstroDevs DevTools**.
+1. clone the repo
+```bash
+git clone https://github.com/AstroDevsEU/AstroDevs-DevTools.git
+```
+2. Run `./build-firefox.ps1` in PowerShell from the project folder.
+3. Open `about:debugging#/runtime/this-firefox` and click **Load Temporary Add-on…**.
+4. Select `dist/firefox/manifest.json` or `dist/firefox/AstroDevs-DevTools-Firefox-[version].zip`, then open DevTools with F12 and select **AstroDevs DevTools**.
 
 After changing source files, run the build again and reload the temporary add-on in `about:debugging`. The add-on must also be loaded again after restarting Firefox.
 
@@ -91,6 +94,8 @@ Build the upload package from the project folder in PowerShell:
 ```
 
 The script creates `dist/AstroDevs-DevTools-Firefox-1.2.0.zip`. Sign in to the [AMO Developer Hub](https://addons.mozilla.org/developers/), choose **Submit a New Add-on** → **On this site**, and upload that ZIP. Complete the listing details and submit it for review.
+
+Soon the extention will be published on Mozilla Add-Ons Store.
 
 ## <img src="docs/emotes/camera.png" height="28" align="top" alt=""> Screenshots
 

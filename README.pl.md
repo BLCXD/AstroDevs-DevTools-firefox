@@ -73,10 +73,15 @@ Wersja Firefox może zapisać widoczny obszar aktywnej badanej karty. Niektóre 
 Rozszerzenie nie włącza wbudowanego trybu responsywnego Firefoksa. Aby go użyć, kliknij przycisk trybu responsywnego na pasku narzędzi deweloperskich Firefoksa.
 
 Jeśli lista żądań jest pusta, otwórz przynajmniej raz wbudowaną zakładkę Sieć i przeładuj badaną stronę.
+1. Sklonuj repozytorium.
 
-1. W PowerShell uruchom `.\build-firefox.ps1` w folderze projektu.
-2. Otwórz `about:debugging#/runtime/this-firefox` i kliknij **Load Temporary Add-on…**.
-3. Wskaż `dist/firefox/manifest.json`, a potem otwórz DevTools klawiszem F12 i wybierz **AstroDevs DevTools**.
+   ```bash
+   git clone https://github.com/AstroDevsEU/AstroDevs-DevTools.git
+   ```
+
+2. W PowerShell uruchom `.\build-firefox.ps1` w folderze projektu.
+3. Otwórz `about:debugging#/runtime/this-firefox` i kliknij **Load Temporary Add-on…**.
+4. Wskaż `dist/firefox/manifest.json`, a potem otwórz DevTools klawiszem F12 i wybierz **AstroDevs DevTools**.
 
 Po zmianie plików źródłowych zbuduj paczkę ponownie i przeładuj tymczasowy dodatek w `about:debugging`. Dodatek trzeba też dodać ponownie po uruchomieniu Firefoksa.
 
@@ -91,8 +96,10 @@ W folderze projektu uruchom PowerShell i zbuduj paczkę:
 ```
 
 Skrypt utworzy plik `dist/AstroDevs-DevTools-Firefox-1.2.0.zip`. Zaloguj się do [AMO Developer Hub](https://addons.mozilla.org/developers/), wybierz **Submit a New Add-on** → **On this site** i prześlij ZIP. Uzupełnij dane dodatku i wyślij zgłoszenie do przeglądu.
+Wkrótce dodatek zostanie opublikowany w sklepie Mozilla Add-ons.
 
 ## <img src="docs/emotes/camera.png" height="28" align="top" alt=""> Zrzuty ekranu
+
 
 <table>
   <tr>
